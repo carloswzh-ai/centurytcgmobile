@@ -1,12 +1,2829 @@
-# MakeCode
-built
-node_modules
-yotta_modules
-yotta_targets
-pxt_modules
-.pxt
-_site
-*.db
-*.tgz
-.header.json
-.simstate.json
+// ========================================
+// CENTURY BASKETBALL CARD TCG V27
+// MakeCode Arcade
+// Extension required: settings
+// BANGKOK EDITION + BATTLE MODE
+// ========================================
+
+// ---------- GAME DATA ----------
+
+let coins = 1000
+let ep = 0
+let packsOpened = 0
+let soundOn = true
+let codeUsed = false
+let freeUsed = false
+let coachNumberedPulled = 0
+
+let currentScreen = 0
+let cursor = 0
+let selectedPack = 0
+let revealIndex = 0
+let revealFrame = 0
+let collectionIndex = 0
+let exchangeCursor = 0
+let duplicateChoice = 0
+let packTearFrame = 0
+
+// ---------- BATTLE (TCG) DATA ----------
+
+let battleWins = 0
+let battlePoolIds: number[] = []
+let battleSelected: number[] = []
+let battleTeam: number[] = []
+let battleHP: number[] = []
+let enemyTeam: number[] = []
+let enemyHP: number[] = []
+let battleCursor = 0
+let pSlot = 0
+let eSlot = 0
+let battleCpuWait = 0
+let battleOver = false
+let battleWin = false
+let battleLog = ""
+
+// ---------- CARD ID SYSTEM ----------
+
+// 0-107: Player versions
+// 108-114: CENTURY players
+// 115: COACH OOI
+// 116-120: COACH OOI /05
+// 121: WC photographer
+// 122-128: BANGKOK EDITION
+
+let normalCount = 108
+let cardCount = 129
+
+let centuryStart = 108
+let coachID = 115
+let numberedStart = 116
+let wcID = 121
+let bangkokStart = 122
+
+let coachPack = 7
+let bangkokPack = 8
+
+let owned: number[] = []
+let packCards: number[] = []
+let duplicateFlags: boolean[] = []
+let collectionIds: number[] = []
+let exchangeIds: number[] = []
+
+// ---------- REAL TEAM ----------
+
+let playerNames = [
+    "CARLOS",
+    "JAXTON",
+    "JUNHO",
+    "RYAN",
+    "YEEHENG",
+    "SHINWIN",
+    "IAN"
+]
+
+let playerNumbers = [
+    2, 1, 22, 4, 15, 12, 11
+]
+
+let playerPositions = [
+    "SG", "PG", "SF", "PF/C",
+    "PF/C", "PG/SG", "PG/SG"
+]
+
+// ---------- PACK DATA ----------
+
+let packNames = [
+    "ROOKIE",
+    "PRO",
+    "ALL STAR",
+    "ELITE",
+    "LEGEND",
+    "GALAXY",
+    "CENTURY",
+    "COACH OOI",
+    "BANGKOK"
+]
+
+let packPrices = [
+    100,
+    300,
+    600,
+    1200,
+    2500,
+    5000,
+    10000,
+    50000,
+    15000
+]
+
+let packColors = [
+    7, 9, 5, 8, 4, 10, 2, 5, 2
+]
+
+let menuNames = [
+    "OPEN PACK",
+    "BATTLE",
+    "COLLECTION",
+    "SELL CARDS",
+    "FREE REWARD",
+    "LOCKER CODE",
+    "STATS",
+    "SOUND",
+    "TRADE INFO",
+    "EXCHANGE SHOP"
+]
+
+let canvas = image.create(160, 120)
+scene.setBackgroundImage(canvas)
+
+for (let i = 0; i < cardCount; i++) {
+    owned.push(0)
+}
+
+// EXCHANGE SHOP: BANGKOK (THAILAND) EDITION CARDS
+for (let i = bangkokStart; i < cardCount; i++) {
+    exchangeIds.push(i)
+}
+
+// ---------- SAVE SYSTEM ----------
+
+function saveGame() {
+    settings.writeNumber("coins", coins)
+    settings.writeNumber("v24ep", ep)
+    settings.writeNumber("opened", packsOpened)
+    settings.writeNumber("code", codeUsed ? 1 : 0)
+    settings.writeNumber("free", freeUsed ? 1 : 0)
+    settings.writeNumber("sound", soundOn ? 1 : 0)
+
+    settings.writeNumber(
+        "coachNumbered",
+        coachNumberedPulled
+    )
+
+    settings.writeNumber("bwins", battleWins)
+
+    for (let i = 0; i < cardCount; i++) {
+        settings.writeNumber("card" + i, owned[i])
+    }
+}
+
+function loadGame() {
+    if (settings.exists("coins")) {
+        coins = settings.readNumber("coins")
+    }
+
+    if (settings.exists("v24ep")) {
+        ep = settings.readNumber("v24ep")
+    }
+
+    if (settings.exists("opened")) {
+        packsOpened = settings.readNumber("opened")
+    }
+
+    if (settings.exists("code")) {
+        codeUsed = settings.readNumber("code") == 1
+    }
+
+    if (settings.exists("free")) {
+        freeUsed = settings.readNumber("free") == 1
+    }
+
+    if (settings.exists("sound")) {
+        soundOn = settings.readNumber("sound") == 1
+    }
+
+    if (settings.exists("coachNumbered")) {
+        coachNumberedPulled =
+            settings.readNumber("coachNumbered")
+    }
+
+    coachNumberedPulled = Math.max(
+        0, Math.min(5, coachNumberedPulled)
+    )
+
+    if (settings.exists("bwins")) {
+        battleWins = settings.readNumber("bwins")
+    }
+
+    for (let i = 0; i < cardCount; i++) {
+        if (settings.exists("card" + i)) {
+            owned[i] = settings.readNumber("card" + i)
+        }
+    }
+}
+
+// ---------- SOUND SYSTEM ----------
+
+function clickSound() {
+    if (soundOn) music.playTone(523, 45)
+}
+
+function buySound() {
+    if (!soundOn) return
+
+    music.playTone(523, 70)
+    music.playTone(659, 70)
+    music.playTone(784, 100)
+}
+
+function rareSound() {
+    if (!soundOn) return
+
+    music.playTone(392, 90)
+    music.playTone(523, 90)
+    music.playTone(659, 100)
+    music.playTone(784, 180)
+}
+
+function specialSound() {
+    if (!soundOn) return
+
+    music.playTone(262, 100)
+    music.playTone(392, 100)
+    music.playTone(523, 120)
+    music.playTone(659, 120)
+    music.playTone(784, 150)
+    music.playTone(1047, 250)
+}
+
+function numberedSound() {
+    if (!soundOn) return
+
+    music.playTone(131, 180)
+    music.playTone(196, 180)
+    music.playTone(262, 200)
+    music.playTone(392, 180)
+    music.playTone(523, 180)
+    music.playTone(784, 220)
+    music.playTone(1047, 350)
+    music.playTone(1568, 300)
+}
+
+function errorSound() {
+    if (soundOn) music.playTone(180, 150)
+}
+
+// ---------- CARD CLASSIFICATION ----------
+
+function isNumbered(id: number): boolean {
+    return id >= numberedStart && id < wcID
+}
+
+function isCentury(id: number): boolean {
+    return id >= centuryStart && id <= 114
+}
+
+function isBangkok(id: number): boolean {
+    return id >= bangkokStart && id < cardCount
+}
+
+function isPlayer(id: number): boolean {
+    return id < normalCount ||
+        isCentury(id) || isBangkok(id)
+}
+
+function playerIndex(id: number): number {
+    if (isBangkok(id)) {
+        return id - bangkokStart
+    }
+
+    if (isCentury(id)) {
+        return id - centuryStart
+    }
+
+    return id % 7
+}
+
+function playerNumber(id: number): number {
+    return playerNumbers[playerIndex(id)]
+}
+
+function canSell(id: number): boolean {
+    if (id < 0 || id >= cardCount) return false
+
+    if (
+        id == wcID ||
+        isCentury(id) ||
+        isNumbered(id) ||
+        isBangkok(id)
+    ) {
+        return false
+    }
+
+    return true
+}
+
+function cardName(id: number): string {
+    if (id == wcID) return "WC"
+
+    if (id == coachID || isNumbered(id)) {
+        return "COACH OOI"
+    }
+
+    return playerNames[playerIndex(id)]
+}
+
+function cardPosition(id: number): string {
+    if (id == wcID) return "PHOTOGRAPHER"
+
+    if (id == coachID || isNumbered(id)) {
+        return "COACH"
+    }
+
+    return playerPositions[playerIndex(id)]
+}
+
+function serialText(id: number): string {
+    return "0" + (id - numberedStart + 1) + "/05"
+}
+
+function cardRarity(id: number): string {
+    if (id == wcID) return "CENTURY"
+    if (isNumbered(id)) return "NUMBERED"
+    if (id == coachID) return "COMMON"
+    if (isBangkok(id)) return "BANGKOK"
+    if (isCentury(id)) return "CENTURY"
+
+    if (id >= 96) return "LEGEND"
+    if (id >= 78) return "EPIC"
+    if (id >= 54) return "RARE"
+    if (id >= 27) return "UNCOMMON"
+
+    return "COMMON"
+}
+
+function rarityColor(id: number): number {
+    if (id == wcID) return 2
+    if (isNumbered(id)) return 5
+    if (id == coachID) return 13
+    if (isBangkok(id)) return 5
+    if (isCentury(id)) return 2
+
+    if (id >= 96) return 4
+    if (id >= 78) return 10
+    if (id >= 54) return 8
+    if (id >= 27) return 7
+
+    return 13
+}
+
+function cardRating(id: number): number {
+    if (id == wcID) return 99
+    if (isNumbered(id)) return 100
+    if (id == coachID) return 85
+    if (isBangkok(id)) return 99
+    if (isCentury(id)) return 99
+
+    if (id >= 96) return 95 + id % 4
+    if (id >= 78) return 88 + id % 7
+    if (id >= 54) return 80 + id % 8
+    if (id >= 27) return 72 + id % 8
+
+    return 60 + id % 12
+}
+
+function sellValue(id: number): number {
+    if (!canSell(id)) return 0
+    if (id == coachID) return 10000
+    if (id >= 96) return 2500
+    if (id >= 78) return 700
+    if (id >= 54) return 250
+    if (id >= 27) return 80
+
+    return 25
+}
+
+// ---------- BATTLE STATS (ATK / HP) ----------
+
+function cardAtk(id: number): number {
+    if (isNumbered(id)) return 18
+    if (id == wcID) return 16
+
+    let r = cardRating(id)
+
+    if (r >= 95) return 15 + (id % 3)
+    if (r >= 88) return 12 + (id % 3)
+    if (r >= 80) return 10 + (id % 2)
+    if (r >= 72) return 8
+
+    return 5 + (id % 4)
+}
+
+function cardMaxHP(id: number): number {
+    if (isNumbered(id)) return 62
+    if (id == wcID) return 54
+
+    let r = cardRating(id)
+
+    if (r >= 95) return 50
+    if (r >= 88) return 42
+    if (r >= 80) return 36
+    if (r >= 72) return 30
+
+    return 22 + (id % 6)
+}
+
+// ---------- DUPLICATE REWARDS ----------
+
+function duplicateCoins(id: number): number {
+    if (id == wcID || isCentury(id)) return 1000
+    if (isBangkok(id)) return 1500
+
+    return sellValue(id)
+}
+
+function duplicateEP(id: number): number {
+    if (id == wcID || isCentury(id)) return 100
+    if (isBangkok(id)) return 150
+    if (id == coachID) return 100
+
+    if (id >= 96) return 50
+    if (id >= 78) return 25
+    if (id >= 54) return 10
+    if (id >= 27) return 8
+
+    return 5
+}
+
+// ---------- BATTLE (TCG) LOGIC ----------
+
+function buildBattlePool() {
+    battlePoolIds = []
+
+    for (let i = 0; i < cardCount; i++) {
+        if (owned[i] > 0) {
+            battlePoolIds.push(i)
+        }
+    }
+
+    battleCursor = 0
+    battleSelected = []
+}
+
+function randEnemy(): number {
+    let r = randint(1, 100)
+
+    if (r <= 3) return centuryStart + randint(0, 6)
+    if (r <= 6) return bangkokStart + randint(0, 6)
+    if (r <= 12) return randint(96, 107)
+    if (r <= 35) return randint(54, 107)
+
+    return randint(0, 53)
+}
+
+function nextAlive(
+    team: number[],
+    hp: number[],
+    slot: number
+): number {
+    for (let k = 1; k <= team.length; k++) {
+        let i = (slot + k) % team.length
+
+        if (hp[i] > 0) return i
+    }
+
+    return -1
+}
+
+function startBattle() {
+    if (battleSelected.length == 0) return
+
+    battleTeam = battleSelected.slice()
+    battleHP = []
+
+    for (let i = 0; i < battleTeam.length; i++) {
+        battleHP.push(cardMaxHP(battleTeam[i]))
+    }
+
+    enemyTeam = []
+    enemyHP = []
+
+    for (let i = 0; i < battleTeam.length; i++) {
+        let e = randEnemy()
+        enemyTeam.push(e)
+        enemyHP.push(cardMaxHP(e))
+    }
+
+    pSlot = 0
+    eSlot = 0
+    battleCpuWait = 0
+    battleOver = false
+    battleWin = false
+    battleLog = "FIGHT!"
+    battleSelected = []
+
+    currentScreen = 14
+    buySound()
+    redraw()
+}
+
+function winBattle() {
+    battleOver = true
+    battleWin = true
+    battleWins += 1
+
+    coins += 600
+    ep += 30
+
+    saveGame()
+    specialSound()
+
+    currentScreen = 15
+    redraw()
+}
+
+function loseBattle() {
+    battleOver = true
+    battleWin = false
+
+    coins += 80
+    ep += 5
+
+    saveGame()
+    errorSound()
+
+    currentScreen = 15
+    redraw()
+}
+
+function playerAttack() {
+    if (battleOver || battleCpuWait > 0) return
+
+    let atk = cardAtk(battleTeam[pSlot])
+    let target = enemyTeam[eSlot]
+
+    enemyHP[eSlot] = enemyHP[eSlot] - atk
+    battleLog = cardName(battleTeam[pSlot]) + " -" + atk
+
+    if (enemyHP[eSlot] <= 0) {
+        battleLog = cardName(target) + " K.O.!"
+        specialSound()
+
+        eSlot = nextAlive(enemyTeam, enemyHP, eSlot)
+
+        if (eSlot == -1) {
+            winBattle()
+            return
+        }
+    } else {
+        rareSound()
+    }
+
+    battleCpuWait = 16
+}
+
+function cpuAttack() {
+    if (battleOver) return
+
+    let atk = cardAtk(enemyTeam[eSlot])
+    let target = battleTeam[pSlot]
+
+    battleHP[pSlot] = battleHP[pSlot] - atk
+    battleLog = cardName(enemyTeam[eSlot]) + " -" + atk
+
+    if (battleHP[pSlot] <= 0) {
+        battleLog = cardName(target) + " K.O.!"
+        errorSound()
+
+        pSlot = nextAlive(battleTeam, battleHP, pSlot)
+
+        if (pSlot == -1) {
+            loseBattle()
+            return
+        }
+    } else {
+        clickSound()
+    }
+
+    battleCpuWait = 0
+}
+
+function switchSlot() {
+    if (battleOver || battleCpuWait > 0) return
+
+    let next = nextAlive(battleTeam, battleHP, pSlot)
+
+    if (next == pSlot || next == -1) {
+        battleLog = "NO BENCH!"
+        errorSound()
+        redraw()
+        return
+    }
+
+    pSlot = next
+    battleLog = "SWITCH " + cardName(battleTeam[pSlot])
+
+    clickSound()
+    battleCpuWait = 12
+    redraw()
+}
+
+// ---------- RANDOM CARD SYSTEM ----------
+
+function rollCard(pack: number): number {
+
+    // COACH OOI PACK
+    // Numbered chance: 0.01%
+    // Maximum five numbered cards
+
+    if (pack == coachPack) {
+        if (coachNumberedPulled < 5) {
+            if (randint(1, 10000) == 1) {
+                let id =
+                    numberedStart + coachNumberedPulled
+
+                coachNumberedPulled += 1
+                return id
+            }
+        }
+
+        return coachID
+    }
+
+    // CENTURY PACK
+    // Coach Ooi: 0.01%
+    // Century players: 1.4%
+
+    if (pack == 6) {
+        let specialRoll = randint(1, 100000)
+
+        if (specialRoll <= 10) {
+            return coachID
+        }
+
+        if (specialRoll <= 1410) {
+            return centuryStart + randint(0, 6)
+        }
+    }
+
+    let r = randint(1, 10000)
+
+    // ROOKIE
+
+    if (pack == 0) {
+        if (r <= 50) return randint(96, 107)
+        if (r <= 350) return randint(78, 95)
+        if (r <= 1800) return randint(54, 77)
+        if (r <= 5000) return randint(27, 53)
+
+        return randint(0, 26)
+    }
+
+    // PRO
+
+    if (pack == 1) {
+        if (r <= 100) return randint(96, 107)
+        if (r <= 700) return randint(78, 95)
+        if (r <= 2800) return randint(54, 77)
+        if (r <= 6500) return randint(27, 53)
+
+        return randint(0, 26)
+    }
+
+    // ALL STAR
+
+    if (pack == 2) {
+        if (r <= 200) return randint(96, 107)
+        if (r <= 1200) return randint(78, 95)
+        if (r <= 4000) return randint(54, 77)
+        if (r <= 7500) return randint(27, 53)
+
+        return randint(0, 26)
+    }
+
+    // ELITE
+
+    if (pack == 3) {
+        if (r <= 400) return randint(96, 107)
+        if (r <= 2000) return randint(78, 95)
+        if (r <= 5500) return randint(54, 77)
+
+        return randint(27, 53)
+    }
+
+    // LEGEND
+
+    if (pack == 4) {
+        if (r <= 800) return randint(96, 107)
+        if (r <= 3500) return randint(78, 95)
+
+        return randint(54, 77)
+    }
+
+    // GALAXY
+
+    if (pack == 5) {
+        if (r <= 1500) return randint(96, 107)
+        if (r <= 5000) return randint(78, 95)
+
+        return randint(54, 77)
+    }
+
+    // CENTURY / BANGKOK SUPPORT CARDS
+
+    if (r <= 2500) return randint(96, 107)
+    if (r <= 6000) return randint(78, 95)
+
+    return randint(54, 77)
+}
+
+// ---------- DRAWING HELPERS ----------
+
+function moneyText(): string {
+    if (coins >= 1000000000) {
+        return Math.floor(coins / 1000000000) + "B"
+    }
+
+    if (coins >= 1000000) {
+        return Math.floor(coins / 1000000) + "M"
+    }
+
+    if (coins >= 10000) {
+        return Math.floor(coins / 1000) + "K"
+    }
+
+    return "" + coins
+}
+
+function centered(t: string, y: number, c: number) {
+    canvas.print(
+        t,
+        Math.floor((160 - t.length * 6) / 2),
+        y,
+        c
+    )
+}
+
+function drawMoney() {
+    let s = "$" + moneyText()
+    let w = s.length * 6 + 8
+
+    canvas.fillRect(160 - w, 109, w, 11, 1)
+    canvas.print(s, 164 - w, 111, 5)
+}
+
+function background() {
+    canvas.fill(15)
+
+    for (let i = 0; i < 14; i++) {
+        canvas.drawLine(
+            i * 16, 0,
+            i * 16 - 55, 120, 12
+        )
+    }
+
+    canvas.fillRect(0, 0, 160, 17, 1)
+    canvas.fillRect(0, 108, 160, 12, 1)
+}
+
+function header(t: string) {
+    canvas.fillRect(0, 0, 160, 17, 1)
+    centered(t, 5, 5)
+}
+
+function sparkle(x: number, y: number, c: number) {
+    canvas.drawLine(x - 3, y, x + 3, y, c)
+    canvas.drawLine(x, y - 3, x, y + 3, c)
+}
+
+function drawCrown(x: number, y: number) {
+    canvas.fillRect(x, y + 5, 18, 4, 5)
+
+    canvas.fillTriangle(
+        x, y + 5,
+        x + 1, y,
+        x + 6, y + 5, 5
+    )
+
+    canvas.fillTriangle(
+        x + 5, y + 5,
+        x + 9, y - 3,
+        x + 13, y + 5, 5
+    )
+
+    canvas.fillTriangle(
+        x + 12, y + 5,
+        x + 17, y,
+        x + 18, y + 5, 5
+    )
+
+    canvas.fillCircle(x + 9, y + 7, 1, 2)
+}
+
+// ---------- THAI FLAG ----------
+
+function drawThaiFlag(
+    x: number,
+    y: number,
+    w: number
+) {
+    canvas.fillRect(x, y, w, 2, 2)
+    canvas.fillRect(x, y + 2, w, 2, 1)
+    canvas.fillRect(x, y + 4, w, 4, 12)
+    canvas.fillRect(x, y + 8, w, 2, 1)
+    canvas.fillRect(x, y + 10, w, 2, 2)
+}
+
+// ---------- THAI TEMPLE ART ----------
+
+function drawThaiTemple(
+    x: number,
+    y: number,
+    c: number
+) {
+    canvas.fillTriangle(
+        x + 9, y,
+        x + 5, y + 15,
+        x + 13, y + 15, c
+    )
+
+    canvas.fillRect(x + 4, y + 15, 11, 3, c)
+    canvas.fillRect(x + 2, y + 18, 15, 3, c)
+
+    canvas.drawLine(
+        x + 9, y - 4,
+        x + 9, y + 3, c
+    )
+
+    canvas.fillTriangle(
+        x, y + 10,
+        x - 3, y + 19,
+        x + 3, y + 19, c
+    )
+
+    canvas.fillTriangle(
+        x + 18, y + 10,
+        x + 15, y + 19,
+        x + 21, y + 19, c
+    )
+
+    canvas.fillRect(x - 3, y + 20, 25, 2, c)
+}
+
+function drawThaiPattern(
+    x: number,
+    y: number,
+    c: number
+) {
+    canvas.drawLine(x, y, x + 3, y + 3, c)
+    canvas.drawLine(x + 3, y + 3, x, y + 6, c)
+    canvas.drawLine(x, y + 6, x - 3, y + 3, c)
+    canvas.drawLine(x - 3, y + 3, x, y, c)
+    canvas.fillCircle(x, y + 3, 1, c)
+}
+
+function drawElephant(
+    x: number,
+    y: number,
+    c: number
+) {
+    canvas.fillRect(x + 3, y + 4, 13, 8, c)
+    canvas.fillCircle(x + 15, y + 5, 5, c)
+    canvas.fillCircle(x + 11, y + 6, 4, 4)
+    canvas.fillRect(x + 4, y + 11, 3, 5, c)
+    canvas.fillRect(x + 12, y + 11, 3, 5, c)
+    canvas.fillRect(x + 18, y + 7, 3, 7, c)
+    canvas.fillRect(x + 16, y + 13, 4, 2, c)
+    canvas.fillCircle(x + 17, y + 4, 1, 1)
+    canvas.drawLine(x + 3, y + 5, x, y + 10, c)
+}
+
+function drawBangkokFrame(x: number, y: number) {
+    canvas.fillRect(x, y, 66, 83, 5)
+    canvas.fillRect(x + 2, y + 2, 62, 79, 2)
+    canvas.fillRect(x + 4, y + 4, 58, 75, 12)
+
+    canvas.drawRect(x + 2, y + 2, 62, 79, 5)
+    canvas.drawRect(x + 5, y + 5, 56, 73, 5)
+
+    canvas.fillRect(x + 6, y + 8, 54, 9, 2)
+    canvas.fillRect(x + 6, y + 17, 54, 5, 1)
+    canvas.fillRect(x + 6, y + 22, 54, 22, 12)
+    canvas.fillRect(x + 6, y + 44, 54, 5, 1)
+    canvas.fillRect(x + 6, y + 49, 54, 8, 2)
+
+    for (let i = 0; i < 6; i++) {
+        drawThaiPattern(x + 8, y + 10 + i * 8, 5)
+        drawThaiPattern(x + 58, y + 10 + i * 8, 5)
+    }
+
+    drawThaiTemple(x + 9, y + 30, 5)
+    drawThaiTemple(x + 38, y + 30, 5)
+
+    sparkle(x + 10, y + 8, 5)
+    sparkle(x + 55, y + 8, 5)
+}
+
+// ---------- CENTURY LOGO ----------
+
+function drawBadge(
+    x: number,
+    y: number,
+    r: number,
+    dark: boolean = false
+) {
+    let outer = 9
+    let globe = 12
+    let grid = 1
+    let mark = 7
+
+    if (dark) {
+        outer = 1
+        globe = 9
+        grid = 12
+        mark = 1
+    }
+
+    canvas.fillCircle(x, y, r, outer)
+    canvas.drawCircle(x, y, r, 7)
+
+    let g = Math.max(2, r - 3)
+    canvas.fillCircle(x, y, g, globe)
+
+    canvas.drawLine(x - g, y, x + g, y, grid)
+    canvas.drawLine(x, y - g, x, y + g, grid)
+    canvas.drawLine(x - g + 1, y - 2, x + g - 1, y + 2, grid)
+
+    if (r >= 5) {
+        canvas.print("C", x - 2, y - 3, mark)
+    }
+}
+
+function drawLogo(x: number, y: number) {
+    drawBadge(x, y, 9)
+    canvas.print("CENTURY", x + 12, y - 4, 7)
+    canvas.print("ACADEMY", x + 12, y + 4, 5)
+}
+
+// ---------- BASKETBALL POSE ----------
+
+function drawBall(x: number, y: number, pi: number) {
+    let bx = x + 19
+    let by = y + 22
+
+    // 0 CARLOS: low dribble
+    if (pi == 0) {
+        bx = x + 15
+        by = y + 31
+
+    // 2 JUNHO: ball on lap, sitting pose
+    } else if (pi == 2) {
+        bx = x + 10
+        by = y + 33
+    }
+
+    canvas.fillCircle(bx, by, 6, 4)
+    canvas.drawCircle(bx, by, 6, 1)
+    canvas.drawLine(bx - 5, by, bx + 5, by, 1)
+    canvas.drawLine(bx, by - 5, bx, by + 5, 1)
+}
+
+// ---------- PLAYER HAIR ----------
+
+function drawHair(x: number, y: number, id: number) {
+    // Coach OOI / numbered coach card: black hair
+
+    if (id == coachID || isNumbered(id)) {
+        canvas.fillRect(x - 8, y - 9, 16, 5, 0)
+        canvas.fillRect(x - 7, y - 12, 12, 4, 0)
+        canvas.fillRect(x + 1, y - 11, 7, 3, 0)
+        canvas.fillRect(x - 8, y - 5, 3, 5, 0)
+        canvas.drawLine(x - 5, y - 10, x + 1, y - 10, 12)
+        return
+    }
+
+    let style = playerIndex(id)
+
+    // All players: black hair (matches real photos)
+
+    // 0 CARLOS: short side part
+    if (style == 0) {
+        canvas.fillRect(x - 8, y - 9, 16, 5, 0)
+        canvas.fillRect(x - 6, y - 11, 12, 3, 0)
+        canvas.fillRect(x + 2, y - 8, 5, 2, 0)
+
+    // 1 JAXTON: neat short cut
+    } else if (style == 1) {
+        canvas.fillRect(x - 8, y - 8, 16, 4, 0)
+        canvas.fillRect(x - 5, y - 10, 10, 3, 0)
+
+    // 2 JUNHO: messy spikes
+    } else if (style == 2) {
+        canvas.fillRect(x - 8, y - 8, 16, 5, 0)
+
+        canvas.fillTriangle(
+            x - 7, y - 7,
+            x - 5, y - 13,
+            x - 1, y - 7, 0
+        )
+
+        canvas.fillTriangle(
+            x - 2, y - 7,
+            x + 2, y - 14,
+            x + 5, y - 7, 0
+        )
+
+        canvas.fillTriangle(
+            x + 3, y - 7,
+            x + 7, y - 12,
+            x + 9, y - 7, 0
+        )
+
+    // 3 RYAN: puffy top
+    } else if (style == 3) {
+        canvas.fillRect(x - 8, y - 10, 16, 5, 0)
+        canvas.fillRect(x - 5, y - 13, 10, 4, 0)
+        canvas.fillRect(x - 8, y - 5, 3, 4, 0)
+
+    // 4 YEEHENG: buzz cut
+    } else if (style == 4) {
+        canvas.fillRect(x - 7, y - 8, 14, 3, 0)
+        canvas.fillRect(x - 5, y - 10, 10, 2, 0)
+
+    // 5 SHINWIN: bowl fringe
+    } else if (style == 5) {
+        canvas.fillRect(x - 8, y - 9, 16, 6, 0)
+        canvas.fillRect(x - 8, y - 5, 3, 3, 0)
+        canvas.fillRect(x + 5, y - 5, 3, 3, 0)
+
+    // 6 IAN: short hair (glasses drawn on face)
+    } else {
+        canvas.fillRect(x - 8, y - 9, 15, 4, 0)
+        canvas.fillRect(x - 4, y - 11, 9, 3, 0)
+        canvas.fillRect(x - 8, y - 5, 3, 3, 0)
+    }
+}
+
+// ---------- PLAYER ART ----------
+
+function drawAthlete(
+    x: number,
+    y: number,
+    c: number,
+    id: number
+) {
+    // WC PHOTOGRAPHER
+
+    if (id == wcID) {
+        canvas.fillCircle(x, y, 8, 4)
+        canvas.fillRect(x - 4, y + 6, 8, 6, 4)
+
+        canvas.fillRect(x - 8, y - 9, 16, 7, 0)
+        canvas.fillRect(x - 8, y - 4, 4, 7, 0)
+
+        // Black camera held in front of face
+        canvas.fillRect(x - 8, y - 2, 16, 7, 0)
+        canvas.fillRect(x - 9, y, 3, 4, 0)
+        canvas.fillRect(x - 2, y - 4, 4, 2, 0)
+        canvas.fillCircle(x, y + 2, 2, 12)
+        canvas.drawCircle(x, y + 2, 2, 7)
+
+        canvas.fillRect(x - 10, y + 11, 20, 22, 9)
+        canvas.fillRect(x - 15, y + 12, 5, 9, 9)
+        canvas.fillRect(x + 10, y + 12, 5, 9, 9)
+
+        canvas.drawLine(x - 13, y + 21, x - 8, y + 28, 4)
+        canvas.drawLine(x + 13, y + 21, x + 8, y + 28, 4)
+
+        canvas.fillRect(x - 10, y + 25, 20, 12, 1)
+        canvas.fillRect(x - 5, y + 22, 8, 4, 12)
+        canvas.fillCircle(x, y + 31, 5, 13)
+        canvas.fillCircle(x, y + 31, 3, 9)
+
+        return
+    }
+
+    // FACE
+
+    canvas.fillCircle(x, y, 8, 4)
+    canvas.fillRect(x - 4, y + 6, 8, 6, 4)
+
+    drawHair(x, y, id)
+
+    canvas.fillRect(x - 4, y, 2, 2, 1)
+    canvas.fillRect(x + 3, y, 2, 2, 1)
+    canvas.drawLine(x - 2, y + 5, x + 2, y + 5, 12)
+
+    // IAN (index 6) wears black glasses
+    if (isPlayer(id) && playerIndex(id) == 6) {
+        canvas.drawRect(x - 5, y - 1, 5, 3, 0)
+        canvas.drawRect(x + 1, y - 1, 5, 3, 0)
+        canvas.drawLine(x, y, x + 1, y, 0)
+    }
+
+    // COACH OOI
+
+    if (id == coachID || isNumbered(id)) {
+        canvas.fillRect(x - 11, y + 11, 22, 28, 1)
+        canvas.fillRect(x - 2, y + 12, 4, 13, 5)
+        canvas.fillRect(x - 7, y + 13, 3, 10, 12)
+        canvas.fillRect(x + 5, y + 13, 3, 10, 12)
+
+        canvas.drawLine(
+            x - 10, y + 13,
+            x - 16, y + 29, 1
+        )
+
+        canvas.drawLine(
+            x + 10, y + 13,
+            x + 16, y + 29, 1
+        )
+
+        canvas.fillCircle(x - 16, y + 29, 3, 4)
+        canvas.fillCircle(x + 16, y + 29, 3, 4)
+
+        canvas.fillTriangle(
+            x - 2, y + 13,
+            x + 2, y + 13,
+            x, y + 23, 5
+        )
+
+        canvas.fillCircle(x + 7, y + 17, 2, 5)
+
+        return
+    }
+
+    // BANGKOK (THAILAND) KIT
+    // Distinct white kit: red CENTURY wordmark, red/blue side
+    // panels, gold Thai ornaments. Based on the Thailand photos.
+
+    if (isBangkok(id)) {
+        let pi = playerIndex(id)
+
+        // White jersey body
+        canvas.fillRect(x - 11, y + 11, 22, 22, 1)
+
+        // Red / blue side panels
+        canvas.fillRect(x - 10, y + 12, 2, 19, 2)
+        canvas.fillRect(x - 8, y + 12, 2, 19, 9)
+        canvas.fillRect(x + 6, y + 12, 2, 19, 9)
+        canvas.fillRect(x + 8, y + 12, 2, 19, 2)
+
+        // Red V collar
+        canvas.drawLine(x - 6, y + 12, x, y + 15, 2)
+        canvas.drawLine(x, y + 15, x + 6, y + 12, 2)
+
+        // Arms
+        canvas.drawLine(x - 10, y + 13, x - 17, y + 26, 4)
+        canvas.drawLine(x + 10, y + 13, x + 17, y + 26, 4)
+
+        // Small badge + red CENTURY wordmark across chest
+        drawBadge(x, y + 15, 2)
+        canvas.print("CENTURY", x - 21, y + 18, 2)
+
+        // Blue number under the wordmark
+        let bkkNum = "" + playerNumber(id)
+
+        canvas.print(
+            bkkNum,
+            x - Math.floor(bkkNum.length * 3),
+            y + 27,
+            9
+        )
+
+        // White shorts with red / blue side panels
+        canvas.fillRect(x - 9, y + 32, 8, 9, 1)
+        canvas.fillRect(x + 1, y + 32, 8, 9, 1)
+
+        canvas.fillRect(x - 9, y + 33, 2, 7, 2)
+        canvas.fillRect(x - 7, y + 33, 2, 7, 9)
+        canvas.fillRect(x + 7, y + 33, 2, 7, 9)
+        canvas.fillRect(x + 9, y + 33, 2, 7, 2)
+
+        // Gold Thai ornaments on shorts
+        drawThaiPattern(x - 14, y + 35, 5)
+        drawThaiPattern(x + 14, y + 35, 5)
+
+        // Ball pose varies per player
+        drawBall(x, y, pi)
+
+        return
+    }
+
+    // CENTURY BLUE KIT
+    // Same layout as Bangkok kit, blue colorway.
+
+    if (isCentury(id)) {
+        let pi = playerIndex(id)
+
+        // Blue jersey body
+        canvas.fillRect(x - 11, y + 11, 22, 22, 9)
+
+        // Navy side panels with white outer trim
+        canvas.fillRect(x - 10, y + 12, 3, 19, 1)
+        canvas.fillRect(x - 11, y + 12, 1, 19, 7)
+        canvas.fillRect(x + 8, y + 12, 3, 19, 1)
+        canvas.fillRect(x + 10, y + 12, 1, 19, 7)
+
+        // White V collar
+        canvas.drawLine(x - 6, y + 12, x, y + 15, 1)
+        canvas.drawLine(x, y + 15, x + 6, y + 12, 1)
+
+        // Arms
+        canvas.drawLine(x - 10, y + 13, x - 17, y + 26, 4)
+        canvas.drawLine(x + 10, y + 13, x + 17, y + 26, 4)
+
+        // CENTURY badge on chest (dark kit variant)
+        drawBadge(x, y + 18, 3, true)
+
+        // Jersey number (white)
+        let num = "" + playerNumber(id)
+
+        canvas.print(
+            num,
+            x - Math.floor(num.length * 3),
+            y + 26,
+            1
+        )
+
+        // Blue shorts with white trim
+        canvas.fillRect(x - 9, y + 32, 8, 9, 9)
+        canvas.fillRect(x + 1, y + 32, 8, 9, 9)
+
+        canvas.fillRect(x - 9, y + 39, 8, 2, 1)
+        canvas.fillRect(x + 1, y + 39, 8, 2, 1)
+
+        canvas.drawLine(x - 9, y + 41, x - 2, y + 41, 7)
+        canvas.drawLine(x + 2, y + 41, x + 9, y + 41, 7)
+
+        // Ball pose varies per player
+        drawBall(x, y, pi)
+
+        return
+    }
+
+    // NORMAL PLAYER VERSIONS
+    // Unified kit layout; body color follows rarity (c).
+
+    let pi = playerIndex(id)
+
+    canvas.fillRect(x - 11, y + 11, 22, 22, c)
+
+    // Side panels with light trim
+    canvas.fillRect(x - 10, y + 12, 3, 19, 12)
+    canvas.fillRect(x - 11, y + 12, 1, 19, 7)
+    canvas.fillRect(x + 8, y + 12, 3, 19, 12)
+    canvas.fillRect(x + 10, y + 12, 1, 19, 7)
+
+    // V collar
+    canvas.drawLine(x - 6, y + 12, x, y + 15, 7)
+    canvas.drawLine(x, y + 15, x + 6, y + 12, 7)
+
+    // Arms
+    canvas.drawLine(x - 10, y + 13, x - 17, y + 26, 4)
+    canvas.drawLine(x + 10, y + 13, x + 17, y + 26, 4)
+
+    // Number centered on chest
+    let num = "" + playerNumber(id)
+
+    canvas.print(
+        num,
+        x - Math.floor(num.length * 3),
+        y + 22,
+        7
+    )
+
+    // Shorts with trim
+    canvas.fillRect(x - 9, y + 32, 8, 9, c)
+    canvas.fillRect(x + 1, y + 32, 8, 9, c)
+
+    canvas.fillRect(x - 9, y + 39, 8, 2, 12)
+    canvas.fillRect(x + 1, y + 39, 8, 2, 12)
+
+    canvas.drawLine(x - 9, y + 41, x - 2, y + 41, 7)
+    canvas.drawLine(x + 2, y + 41, x + 9, y + 41, 7)
+
+    drawBall(x, y, pi)
+}
+
+// ---------- CARD ART ----------
+
+function drawCard(id: number, x: number, y: number) {
+    if (id < 0 || id >= cardCount) return
+
+    let c = rarityColor(id)
+
+    // BANGKOK EDITION
+
+    if (isBangkok(id)) {
+        drawBangkokFrame(x, y)
+
+        drawAthlete(x + 32, y + 17, 9, id)
+
+        // Small "BKK" label above the player, on the red header band
+        canvas.print("BKK", x + 10, y + 10, 1)
+
+        // Rating 99 printed ON the top-right Thai flag
+        drawThaiFlag(x + 42, y + 6, 17)
+        canvas.print("99", x + 45, y + 7, 1)
+
+        // Name at the bottom of the frame
+        let bname = cardName(id)
+        canvas.print(
+            bname,
+            x + 6 + Math.floor((48 - bname.length * 6) / 2),
+            y + 66,
+            5
+        )
+
+        drawBadge(x + 48, y + 38, 4)
+
+        return
+    }
+
+    canvas.fillRect(x, y, 66, 83, c)
+    canvas.drawRect(x, y, 66, 83, 1)
+    canvas.drawRect(x + 2, y + 2, 62, 79, 1)
+    canvas.fillRect(x + 5, y + 5, 56, 54, 15)
+
+    // NUMBERED BLACK GOLD
+
+    if (isNumbered(id)) {
+        canvas.fillRect(x + 4, y + 4, 58, 75, 1)
+        canvas.drawRect(x + 2, y + 2, 62, 79, 5)
+        canvas.drawRect(x + 4, y + 4, 58, 75, 4)
+
+        for (let i = 0; i < 6; i++) {
+            canvas.drawLine(
+                x + 6, y + 10 + i * 8,
+                x + 59, y + 5 + i * 8, 12
+            )
+        }
+
+        sparkle(x + 10, y + 20, 5)
+        sparkle(x + 55, y + 43, 5)
+
+        drawAthlete(x + 32, y + 17, 1, id)
+
+        canvas.fillRect(x + 5, y + 59, 56, 19, 1)
+        canvas.print(serialText(id), x + 17, y + 65, 5)
+        canvas.print("100", x + 5, y + 6, 5)
+
+        drawCrown(x + 38, y + 7)
+
+        return
+    }
+
+    // COACH OOI COMMON
+
+    if (id == coachID) {
+        canvas.fillRect(x + 5, y + 5, 56, 54, 13)
+        canvas.drawRect(x + 3, y + 3, 60, 77, 1)
+        canvas.drawRect(x + 6, y + 6, 54, 51, 5)
+
+        sparkle(x + 11, y + 13, 5)
+        sparkle(x + 54, y + 45, 5)
+
+        drawAthlete(x + 32, y + 17, 1, id)
+
+        canvas.fillRect(x + 5, y + 59, 56, 19, 1)
+        canvas.print("COMMON", x + 15, y + 65, 5)
+        canvas.print("85", x + 5, y + 6, 1)
+
+        return
+    }
+
+    // CENTURY SPECIAL FRAME
+
+    if (isCentury(id) || id == wcID) {
+        canvas.fillRect(x + 5, y + 5, 56, 54, 1)
+
+        for (let i = 0; i < 5; i++) {
+            canvas.drawLine(
+                x + 6 + i * 10, y + 6,
+                x + 6 + i * 10, y + 57, 12
+            )
+        }
+
+        canvas.drawRect(x + 3, y + 3, 60, 77, 5)
+        canvas.drawRect(x + 5, y + 5, 56, 54, 2)
+
+        sparkle(x + 10, y + 13, 5)
+        sparkle(x + 55, y + 50, 5)
+
+    } else if (id >= 96) {
+        canvas.drawRect(x + 3, y + 3, 60, 77, 5)
+        canvas.drawRect(x + 5, y + 5, 56, 54, 4)
+
+        sparkle(x + 9, y + 10, 5)
+        sparkle(x + 56, y + 51, 5)
+
+    } else if (id >= 78) {
+        canvas.drawRect(x + 3, y + 3, 60, 77, 10)
+        canvas.drawLine(x + 5, y + 8, x + 60, y + 8, 5)
+
+    } else if (id >= 54) {
+        canvas.drawRect(x + 3, y + 3, 60, 77, 8)
+    }
+
+    if (isPlayer(id)) {
+        drawAthlete(x + 32, y + 17, 9, id)
+    } else {
+        drawAthlete(x + 32, y + 17, 12, id)
+    }
+
+    canvas.fillRect(x + 5, y + 59, 56, 19, 1)
+
+    let pos = cardPosition(id)
+
+    if (id == wcID) pos = "WC"
+
+    canvas.print(
+        pos,
+        x + Math.floor((66 - pos.length * 6) / 2),
+        y + 65,
+        5
+    )
+
+    canvas.print("" + cardRating(id), x + 5, y + 6, 5)
+
+    if (isPlayer(id)) {
+        let num = "#" + playerNumber(id)
+
+        canvas.print(
+            num,
+            x + 61 - num.length * 6,
+            y + 6,
+            5
+        )
+    } else {
+        canvas.print("C", x + 52, y + 6, 5)
+    }
+}
+
+// ---------- PACK ART ----------
+
+function drawPack(x: number, y: number, p: number) {
+    // BANGKOK PACK
+
+    if (p == bangkokPack) {
+        canvas.fillRect(x - 2, y - 2, 46, 64, 5)
+        canvas.fillRect(x, y, 42, 60, 12)
+        canvas.drawRect(x + 2, y + 4, 38, 52, 5)
+
+        drawThaiFlag(x + 3, y + 4, 36)
+        drawThaiTemple(x + 12, y + 18, 5)
+
+        drawThaiPattern(x + 6, y + 19, 5)
+        drawThaiPattern(x + 36, y + 19, 5)
+        drawThaiPattern(x + 6, y + 31, 5)
+        drawThaiPattern(x + 36, y + 31, 5)
+
+        drawBadge(x + 21, y + 30, 6)
+
+        canvas.fillRect(x + 4, y + 42, 34, 12, 1)
+        canvas.print("BKK", x + 12, y + 44, 5)
+
+        canvas.fillRect(x, y, 42, 3, 5)
+        canvas.fillRect(x, y + 57, 42, 3, 5)
+
+        sparkle(x - 3, y + 12, 5)
+        sparkle(x + 45, y + 44, 5)
+
+        return
+    }
+
+    // CENTURY AND COACH PACK
+
+    if (p == coachPack || p == 6) {
+        canvas.fillRect(x - 2, y - 2, 46, 64, 5)
+        canvas.fillRect(x, y, 42, 60, 1)
+        canvas.drawRect(x + 2, y + 4, 38, 52, 5)
+        canvas.drawRect(x + 4, y + 6, 34, 48, 4)
+
+        for (let i = 0; i < 5; i++) {
+            canvas.drawLine(
+                x + 5, y + 12 + i * 8,
+                x + 35, y + 6 + i * 8, 12
+            )
+        }
+
+        canvas.fillRect(x, y, 42, 4, 5)
+        canvas.fillRect(x, y + 56, 42, 4, 5)
+
+        drawCrown(x + 12, y + 10)
+
+        if (p == coachPack) {
+            canvas.fillCircle(x + 21, y + 32, 12, 5)
+            canvas.fillCircle(x + 21, y + 32, 10, 1)
+            canvas.print("OOI", x + 12, y + 29, 5)
+        } else {
+            drawBadge(x + 21, y + 32, 10)
+        }
+
+        sparkle(x - 3, y + 12, 5)
+        sparkle(x + 45, y + 44, 5)
+
+        return
+    }
+
+    // NORMAL PACKS
+
+    let c = packColors[p]
+
+    canvas.fillRect(x, y, 42, 60, c)
+    canvas.drawRect(x, y, 42, 60, 1)
+    canvas.drawRect(x + 3, y + 5, 36, 50, 1)
+
+    for (let i = 0; i < 7; i++) {
+        canvas.fillRect(x + 3 + i * 5, y + 1, 2, 3, 1)
+        canvas.fillRect(x + 3 + i * 5, y + 56, 2, 3, 1)
+    }
+
+    canvas.fillCircle(x + 21, y + 29, 13, 4)
+    canvas.drawCircle(x + 21, y + 29, 13, 12)
+    canvas.drawLine(x + 8, y + 29, x + 34, y + 29, 12)
+    canvas.drawLine(x + 21, y + 16, x + 21, y + 42, 12)
+    canvas.print("C", x + 18, y + 46, 1)
+}
+
+// ---------- BATTLE DRAWING ----------
+
+function drawUnitPanel(
+    id: number,
+    x: number,
+    y: number,
+    hp: number,
+    maxhp: number,
+    label: string
+) {
+    let c = rarityColor(id)
+
+    canvas.fillRect(x, y, 68, 76, 12)
+    canvas.drawRect(x, y, 68, 76, c)
+    canvas.print(label, x + 3, y + 2, 5)
+
+    drawAthlete(x + 34, y + 23, 9, id)
+
+    let bw = 60
+    let ratio = Math.max(0, hp) / maxhp
+
+    canvas.fillRect(x + 4, y + 54, bw, 5, 13)
+
+    let barColor = ratio > 0.4 ? 11 : 8
+    canvas.fillRect(
+        x + 4,
+        y + 54,
+        Math.floor(bw * ratio),
+        5,
+        barColor
+    )
+
+    canvas.print(
+        "HP " + Math.max(0, hp) + "/" + maxhp,
+        x + 4,
+        y + 60,
+        7
+    )
+
+    canvas.print("ATK " + cardAtk(id), x + 4, y + 68, 10)
+}
+
+function drawBattleSetup() {
+    background()
+    header("BATTLE: PICK 3")
+
+    if (battlePoolIds.length == 0) {
+        centered("NO CARDS!", 50, 5)
+        centered("OPEN A PACK FIRST", 64, 1)
+
+        canvas.print("B:BACK", 3, 111, 1)
+        return
+    }
+
+    let id = battlePoolIds[battleCursor]
+
+    drawCard(id, 47, 17)
+
+    let picked = battleSelected.indexOf(id) >= 0
+    canvas.print(picked ? "[X]" : "[ ]", 132, 20, 11)
+
+    centered(cardName(id), 103, 5)
+
+    canvas.fillRect(0, 108, 160, 12, 1)
+    canvas.print("< > A:PICK", 3, 111, 1)
+    canvas.print(
+        "B:FIGHT " + battleSelected.length + "/3",
+        82,
+        111,
+        5
+    )
+}
+
+function drawFight() {
+    background()
+
+    if (battleOver) {
+        header("BATTLE END")
+    } else if (battleCpuWait > 0) {
+        header("ENEMY TURN")
+    } else {
+        header("YOUR TURN")
+    }
+
+    if (battleTeam.length == 0) return
+
+    let pid = battleTeam[pSlot]
+    let eid = enemyTeam[eSlot]
+
+    drawUnitPanel(
+        pid,
+        4,
+        22,
+        battleHP[pSlot],
+        cardMaxHP(pid),
+        "YOU"
+    )
+
+    drawUnitPanel(
+        eid,
+        88,
+        22,
+        enemyHP[eSlot],
+        cardMaxHP(eid),
+        "CPU"
+    )
+
+    // Bench pips
+    for (let i = 0; i < battleTeam.length; i++) {
+        canvas.fillRect(
+            6 + i * 12,
+            100,
+            9,
+            6,
+            battleHP[i] > 0 ? 11 : 8
+        )
+    }
+
+    for (let i = 0; i < enemyTeam.length; i++) {
+        canvas.fillRect(
+            90 + i * 12,
+            100,
+            9,
+            6,
+            enemyHP[i] > 0 ? 8 : 13
+        )
+    }
+
+    canvas.fillRect(0, 108, 160, 12, 1)
+    canvas.print(battleLog, 3, 111, 7)
+
+    if (!battleOver && battleCpuWait == 0) {
+        canvas.print("A:ATK B:SW", 100, 111, 5)
+    }
+}
+
+function drawBattleResult() {
+    background()
+
+    header(battleWin ? "VICTORY!" : "DEFEAT")
+
+    drawLogo(48, 30)
+
+    if (battleWin) {
+        centered("+600 COINS", 52, 10)
+        centered("+30 EP", 64, 10)
+    } else {
+        centered("+80 COINS", 52, 8)
+        centered("+5 EP", 64, 8)
+    }
+
+    centered("BATTLE WINS: " + battleWins, 80, 5)
+    centered("A:MAIN MENU", 98, 1)
+}
+
+// ---------- MAIN MENU ----------
+
+function drawMenu() {
+    background()
+    header("CENTURY TCG V27")
+
+    // Logo banner
+    drawBadge(22, 31, 8)
+    canvas.print("CENTURY", 34, 24, 2)
+    canvas.print("ACADEMY", 34, 32, 9)
+    canvas.print("TEAM CARDS", 34, 40, 13)
+
+    // Menu list (4 visible rows, scrolls)
+    let start = Math.max(0, cursor - 3)
+
+    for (let i = 0; i < 4; i++) {
+        let n = start + i
+
+        if (n >= menuNames.length) break
+
+        let y = 48 + i * 14
+        let label = menuNames[n]
+
+        if (n == 7) {
+            label = "SOUND: " + (soundOn ? "ON" : "OFF")
+        }
+
+        if (n == cursor) {
+            canvas.fillRect(8, y, 144, 12, 8)
+            canvas.fillRect(8, y, 2, 12, 5)
+            canvas.print(">", 13, y + 3, 1)
+            canvas.print(label, 24, y + 3, 1)
+
+        } else {
+            canvas.fillRect(8, y, 144, 12, 12)
+            canvas.print(label, 24, y + 3, 13)
+        }
+    }
+
+    // Bottom bar: coins, EP, hint
+    canvas.fillRect(0, 108, 160, 12, 1)
+    canvas.print("$" + moneyText(), 3, 111, 5)
+    canvas.print("EP:" + ep, 80, 111, 9)
+    canvas.print("A:SEL", 126, 111, 1)
+}
+
+// ---------- PACK SHOP ----------
+
+function drawShop() {
+    background()
+    header("PACK SHOP")
+
+    centered(packNames[selectedPack], 21, packColors[selectedPack])
+
+    drawPack(59, 34, selectedPack)
+
+    centered("PRICE: $" + packPrices[selectedPack], 96, 5)
+
+    if (selectedPack == coachPack) {
+        sparkle(47, 47, 5)
+        sparkle(113, 73, 5)
+
+        canvas.print("1 CARD", 3, 111, 5)
+        canvas.print("MENU:ODDS", 48, 111, 5)
+
+    } else if (selectedPack == bangkokPack) {
+        canvas.print("5 CARDS", 3, 111, 5)
+        canvas.print("BKK", 52, 111, 5)
+
+    } else {
+        canvas.print("5 CARDS", 3, 111, 5)
+    }
+
+    drawMoney()
+}
+
+function drawCoachInfo() {
+    background()
+    header("COACH OOI PACK")
+
+    drawCard(coachID, 10, 20)
+    drawCard(numberedStart, 84, 20)
+
+    canvas.fillRect(0, 84, 160, 23, 1)
+    canvas.print("COMMON", 17, 86, 13)
+    canvas.print("NUMBERED", 91, 86, 5)
+
+    if (coachNumberedPulled < 5) {
+        canvas.print("99.99%", 17, 97, 5)
+        canvas.print("0.01%", 91, 97, 5)
+
+    } else {
+        canvas.print("100%", 17, 97, 5)
+        canvas.print("SOLD OUT", 86, 97, 2)
+    }
+
+    canvas.print("B:BACK", 3, 111, 1)
+    drawMoney()
+}
+
+function drawBangkokInfo() {
+    background()
+    header("BANGKOK EDITION")
+
+    drawCard(bangkokStart, 47, 20)
+
+    canvas.fillRect(0, 85, 160, 22, 1)
+
+    centered("PACK CHANCE: 5%", 87, 5)
+    centered("MAX 1 PER PACK", 98, 1)
+
+    canvas.print("B:BACK", 3, 111, 1)
+    drawMoney()
+}
+
+// ---------- PACK OPENING ----------
+
+function openPack() {
+    if (coins < packPrices[selectedPack]) {
+        errorSound()
+        game.splash("NOT ENOUGH COINS!")
+        redraw()
+        return
+    }
+
+    coins -= packPrices[selectedPack]
+    packsOpened += 1
+
+    packCards = []
+    duplicateFlags = []
+
+    let amount = 5
+
+    if (selectedPack == coachPack) {
+        amount = 1
+    }
+
+    // One 5% chance for the WHOLE pack.
+    // All packs have the same chance.
+    // Maximum one Bangkok card per pack.
+
+    let hasBangkok = randint(1, 100) <= 5
+    let bangkokSlot = -1
+
+    if (hasBangkok) {
+        bangkokSlot = randint(0, amount - 1)
+    }
+
+    for (let i = 0; i < amount; i++) {
+        let id = 0
+
+        // Only one selected slot can become Bangkok.
+
+        if (i == bangkokSlot) {
+            id = bangkokStart + randint(0, 6)
+
+        } else {
+            id = rollCard(selectedPack)
+        }
+
+        packCards.push(id)
+
+        let duplicate = owned[id] > 0
+
+        if (isNumbered(id)) {
+            duplicate = false
+        }
+
+        duplicateFlags.push(duplicate)
+
+        if (!duplicate) {
+            owned[id] += 1
+        }
+    }
+
+    revealIndex = 0
+    revealFrame = 0
+    packTearFrame = 0
+    currentScreen = 9
+
+    saveGame()
+    buySound()
+    redraw()
+}
+
+// ---------- PACK TEAR ANIMATION ----------
+
+function drawPackTear() {
+    canvas.fill(15)
+    header("TEARING PACK")
+    centered(packNames[selectedPack], 22, 5)
+
+    let shakeX = 0
+    let shakeY = 0
+
+    if (packTearFrame < 5) {
+        shakeX = packTearFrame % 2 == 0 ? -2 : 2
+        shakeY = packTearFrame % 2 == 0 ? 1 : -1
+
+        drawPack(59 + shakeX, 34 + shakeY, selectedPack)
+
+        if (packTearFrame >= 2) {
+            canvas.drawLine(64, 39, 77, 46, 5)
+            canvas.drawLine(77, 46, 84, 42, 5)
+        }
+
+    } else {
+        let c = packColors[selectedPack]
+
+        canvas.fillRect(59, 61, 42, 33, c)
+        canvas.drawRect(59, 61, 42, 33, 1)
+
+        let move = Math.min(30, (packTearFrame - 5) * 5)
+        let cardY = 67 - Math.min(43, (packTearFrame - 5) * 7)
+
+        canvas.fillRect(59 - move, 31, 20, 32, c)
+        canvas.fillRect(101 + move, 31, 20, 32, c)
+
+        canvas.fillRect(65, cardY, 30, 43, 15)
+        canvas.drawRect(65, cardY, 30, 43, 5)
+        canvas.drawRect(68, cardY + 3, 24, 37, 1)
+
+        if (selectedPack == bangkokPack) {
+            drawThaiFlag(71, cardY + 5, 18)
+            drawThaiTemple(71, cardY + 20, 5)
+
+        } else {
+            canvas.fillCircle(80, cardY + 18, 8, 4)
+            canvas.drawCircle(80, cardY + 18, 8, 5)
+            canvas.print("C", 77, cardY + 30, 1)
+        }
+
+        if (packTearFrame >= 9) {
+            sparkle(47, 40, 5)
+            sparkle(112, 45, 5)
+            sparkle(80, 18, 5)
+        }
+    }
+
+    canvas.fillRect(0, 108, 160, 12, 1)
+    centered("A:OPEN FASTER", 111, 5)
+}
+
+function playRevealSound() {
+    if (packCards.length == 0) return
+
+    let id = packCards[revealIndex]
+
+    if (isNumbered(id)) {
+        numberedSound()
+
+    } else if (
+        isCentury(id) ||
+        id == wcID ||
+        isBangkok(id)
+    ) {
+        specialSound()
+
+    } else if (id >= 78 && id < normalCount) {
+        rareSound()
+
+    } else {
+        clickSound()
+    }
+}
+
+function finishPackTear() {
+    currentScreen = 2
+    revealIndex = 0
+    revealFrame = 0
+
+    playRevealSound()
+    redraw()
+}
+
+// ---------- CARD REVEAL ----------
+
+function drawReveal() {
+    if (packCards.length == 0) return
+
+    let id = packCards[revealIndex]
+
+    canvas.fill(15)
+
+    if (isNumbered(id)) {
+        canvas.fill(1)
+
+        for (let i = 0; i < 24; i++) {
+            let x = (i * 19 + revealFrame * 4) % 210 - 25
+
+            canvas.drawLine(x, 0, x - 45, 119, 4)
+            canvas.drawLine(x + 2, 0, x - 43, 119, 5)
+        }
+
+        for (let i = 0; i < 30; i++) {
+            let x = (i * 37 + revealFrame * 3) % 160
+            let y = (i * 19 + revealFrame * 4) % 120
+
+            canvas.fillCircle(x, y, 1 + i % 2, 5)
+        }
+
+        header("NUMBERED PULL!")
+        drawCrown(15, 42)
+        drawCrown(125, 42)
+
+    } else if (isBangkok(id)) {
+        canvas.fill(12)
+
+        canvas.fillRect(0, 20, 160, 15, 2)
+        canvas.fillRect(0, 35, 160, 10, 1)
+        canvas.fillRect(0, 45, 160, 30, 12)
+        canvas.fillRect(0, 75, 160, 10, 1)
+        canvas.fillRect(0, 85, 160, 15, 2)
+
+        drawThaiTemple(10, 42, 5)
+        drawThaiTemple(127, 42, 5)
+
+        drawElephant(10, 66, 5)
+        drawElephant(127, 66, 5)
+
+        for (let i = 0; i < 10; i++) {
+            let x = (i * 29 + revealFrame * 2) % 160
+            let y = 20 + (i * 13 + revealFrame) % 80
+
+            sparkle(x, y, 5)
+        }
+
+        header("BANGKOK PULL!")
+
+    } else {
+        background()
+        header(cardRarity(id) + " CARD")
+
+        if (isCentury(id) || id == wcID) {
+            for (let i = 0; i < 12; i++) {
+                let x = (i * 29 + revealFrame * 2) % 160
+                let y = 20 + (i * 13 + revealFrame) % 85
+
+                sparkle(x, y, 5)
+            }
+        }
+    }
+
+    drawCard(id, 47, 20)
+
+    canvas.fillRect(0, 86, 160, 21, 1)
+    centered(cardName(id), 88, 5)
+
+    if (duplicateFlags[revealIndex]) {
+        centered("DUPLICATE", 98, 2)
+
+    } else if (isPlayer(id)) {
+        centered("NEW! #" + playerNumber(id), 98, 7)
+
+    } else {
+        centered("NEW CARD!", 98, 7)
+    }
+
+    canvas.fillRect(0, 108, 160, 12, 1)
+    canvas.print("A:NEXT", 3, 111, 1)
+
+    canvas.print(
+        (revealIndex + 1) + "/" + packCards.length,
+        128, 111, 5
+    )
+}
+
+function advanceReveal() {
+    if (revealIndex < packCards.length - 1) {
+        revealIndex += 1
+        revealFrame = 0
+        currentScreen = 2
+
+        playRevealSound()
+
+    } else {
+        currentScreen = 1
+        packCards = []
+        duplicateFlags = []
+
+        saveGame()
+    }
+
+    redraw()
+}
+
+// ---------- DUPLICATE CHOICE ----------
+
+function drawDuplicate() {
+    if (packCards.length == 0) return
+
+    let id = packCards[revealIndex]
+
+    background()
+    header("DUPLICATE CARD")
+
+    centered(cardName(id), 22, 5)
+    centered("CHOOSE REWARD", 36, 1)
+
+    if (duplicateChoice == 0) {
+        canvas.fillRect(8, 52, 144, 20, 5)
+    } else {
+        canvas.fillRect(8, 52, 144, 20, 12)
+    }
+
+    centered("+" + duplicateCoins(id) + " COINS", 58, 1)
+
+    if (duplicateChoice == 1) {
+        canvas.fillRect(8, 77, 144, 20, 5)
+    } else {
+        canvas.fillRect(8, 77, 144, 20, 12)
+    }
+
+    centered("+" + duplicateEP(id) + " EP", 83, 1)
+
+    canvas.print("UP/DOWN A:CONFIRM", 4, 111, 1)
+}
+
+function confirmDuplicate() {
+    if (packCards.length == 0) return
+    if (!duplicateFlags[revealIndex]) return
+
+    let id = packCards[revealIndex]
+
+    if (duplicateChoice == 0) {
+        coins += duplicateCoins(id)
+
+    } else {
+        ep += duplicateEP(id)
+    }
+
+    duplicateFlags[revealIndex] = false
+
+    saveGame()
+    buySound()
+    advanceReveal()
+}
+
+// ---------- COLLECTION ----------
+
+function buildCollection() {
+    collectionIds = []
+
+    for (let i = 0; i < cardCount; i++) {
+        if (owned[i] > 0) {
+            collectionIds.push(i)
+        }
+    }
+
+    collectionIndex = 0
+}
+
+function drawCollection() {
+    background()
+    header("COLLECTION")
+
+    if (collectionIds.length == 0) {
+        centered("NO CARDS YET", 50, 5)
+        centered("OPEN A PACK FIRST", 65, 1)
+
+    } else {
+        let id = collectionIds[collectionIndex]
+
+        drawCard(id, 47, 20)
+        centered(cardName(id), 88, 5)
+
+        if (isPlayer(id)) {
+            centered(
+                "#" + playerNumber(id) +
+                " OWNED: " + owned[id],
+                99, 1
+            )
+        } else {
+            centered("OWNED: " + owned[id], 99, 1)
+        }
+
+        canvas.print(
+            (collectionIndex + 1) + "/" + collectionIds.length,
+            110, 111, 5
+        )
+    }
+
+    canvas.print("< > B:BACK", 3, 111, 1)
+}
+
+// ---------- SELL CARDS ----------
+
+function buildSellable() {
+    collectionIds = []
+
+    for (let i = 0; i < cardCount; i++) {
+        if (owned[i] > 0 && canSell(i)) {
+            collectionIds.push(i)
+        }
+    }
+
+    collectionIndex = 0
+}
+
+function drawSell() {
+    background()
+    header("SELL CARDS")
+
+    if (collectionIds.length == 0) {
+        centered("NO SELLABLE CARDS", 50, 5)
+
+    } else {
+        let id = collectionIds[collectionIndex]
+
+        drawCard(id, 47, 20)
+        centered(cardName(id), 88, 5)
+        centered("SELL: $" + sellValue(id), 99, 1)
+    }
+
+    canvas.print("< > A:SELL", 3, 111, 1)
+    drawMoney()
+}
+
+function drawSellConfirm() {
+    background()
+    header("CONFIRM SELL")
+
+    if (collectionIds.length == 0) return
+
+    let id = collectionIds[collectionIndex]
+
+    centered(cardName(id), 30, 5)
+    centered("SELL FOR $" + sellValue(id) + "?", 48, 1)
+    centered("A:CONFIRM", 70, 5)
+    centered("B:CANCEL", 86, 2)
+}
+
+function confirmSell() {
+    if (collectionIds.length == 0) return
+
+    let id = collectionIds[collectionIndex]
+
+    if (owned[id] > 0 && canSell(id)) {
+        coins += sellValue(id)
+        owned[id] -= 1
+
+        saveGame()
+        buySound()
+    }
+
+    buildSellable()
+    currentScreen = 4
+    redraw()
+}
+
+// ---------- EXCHANGE SHOP ----------
+
+function exchangePrice(id: number): number {
+    // Bangkok edition cards cost EP
+    return 200
+}
+
+function drawExchange() {
+    background()
+    header("BANGKOK EXCHANGE")
+
+    let id = exchangeIds[exchangeCursor]
+
+    drawCard(id, 47, 20)
+    centered(cardName(id), 88, 5)
+    centered(exchangePrice(id) + " EP", 99, 1)
+
+    canvas.print("< > A:BUY", 3, 111, 1)
+    canvas.print("EP:" + ep, 100, 111, 5)
+}
+
+function buyExchange() {
+    let id = exchangeIds[exchangeCursor]
+    let price = exchangePrice(id)
+
+    if (ep < price) {
+        errorSound()
+        game.splash("NOT ENOUGH EP!")
+        redraw()
+        return
+    }
+
+    if (owned[id] > 0) {
+        errorSound()
+        game.splash("ALREADY OWNED!")
+        redraw()
+        return
+    }
+
+    ep -= price
+    owned[id] += 1
+
+    saveGame()
+    specialSound()
+
+    game.splash("EXCHANGE SUCCESS!", cardName(id))
+    redraw()
+}
+
+// ---------- STATS ----------
+
+function countUnique(): number {
+    let n = 0
+
+    for (let i = 0; i < cardCount; i++) {
+        if (owned[i] > 0) n++
+    }
+
+    return n
+}
+
+function countTotalCards(): number {
+    let n = 0
+
+    for (let i = 0; i < cardCount; i++) {
+        n += owned[i]
+    }
+
+    return n
+}
+
+function countBangkok(): number {
+    let n = 0
+
+    for (let i = bangkokStart; i < cardCount; i++) {
+        if (owned[i] > 0) n++
+    }
+
+    return n
+}
+
+function drawStats() {
+    background()
+    header("PLAYER STATS")
+
+    centered("PACKS: " + packsOpened, 21, 5)
+    centered("CARDS: " + countTotalCards(), 34, 1)
+    centered("COLLECTION: " + countUnique() + "/129", 47, 5)
+    centered("EP: " + ep, 60, 1)
+    centered("COACH: " + coachNumberedPulled + "/5", 73, 5)
+    centered("BANGKOK: " + countBangkok() + "/7", 86, 2)
+    centered("BATTLE WINS: " + battleWins, 99, 5)
+
+    canvas.print("B:BACK", 3, 111, 1)
+    drawMoney()
+}
+
+// ---------- FREE REWARD ----------
+
+function claimFree() {
+    if (freeUsed) {
+        errorSound()
+        game.splash("REWARD CLAIMED!")
+        return
+    }
+
+    coins += 1000
+    freeUsed = true
+
+    saveGame()
+    buySound()
+
+    game.splash("FREE REWARD!", "+1000 COINS")
+}
+
+// ---------- LOCKER CODE ----------
+
+function enterCode() {
+    let code = game.askForString("Enter Locker Code", 12)
+
+    if (code == "CENTURY" || code == "century") {
+        if (codeUsed) {
+            errorSound()
+            game.splash("Already redeemed!")
+
+        } else {
+            coins += 10000000000
+            codeUsed = true
+
+            saveGame()
+            specialSound()
+
+            game.splash("CODE REDEEMED!", "+10 BILLION COINS")
+        }
+
+    } else {
+        errorSound()
+        game.splash("Invalid code!")
+    }
+}
+
+// ---------- TRADE INFO ----------
+
+function drawTradeInfo() {
+    background()
+    header("CARD TRADING")
+
+    centered("DUPLICATE CARDS", 22, 5)
+    centered("COINS OR EP", 35, 1)
+    centered("EXCHANGE SHOP:", 49, 5)
+    centered("BANGKOK CARDS: 200 EP", 62, 2)
+    centered("SPECIAL CARDS", 75, 5)
+    centered("CANNOT BE SOLD", 88, 2)
+
+    canvas.print("B:BACK", 3, 111, 1)
+    drawMoney()
+}
+
+// ---------- SCREEN SYSTEM ----------
+
+// 0 = MAIN MENU
+// 1 = PACK SHOP
+// 2 = REVEAL
+// 3 = COLLECTION
+// 4 = SELL
+// 5 = SELL CONFIRM
+// 6 = STATS
+// 7 = COACH INFO
+// 8 = EXCHANGE SHOP
+// 9 = PACK TEAR
+// 10 = DUPLICATE CHOICE
+// 11 = TRADE INFO
+// 12 = BANGKOK INFO
+// 13 = BATTLE PICK
+// 14 = BATTLE FIGHT
+// 15 = BATTLE RESULT
+
+function redraw() {
+    if (currentScreen == 0) {
+        drawMenu()
+
+    } else if (currentScreen == 1) {
+        drawShop()
+
+    } else if (currentScreen == 2) {
+        drawReveal()
+
+    } else if (currentScreen == 3) {
+        drawCollection()
+
+    } else if (currentScreen == 4) {
+        drawSell()
+
+    } else if (currentScreen == 5) {
+        drawSellConfirm()
+
+    } else if (currentScreen == 6) {
+        drawStats()
+
+    } else if (currentScreen == 7) {
+        drawCoachInfo()
+
+    } else if (currentScreen == 8) {
+        drawExchange()
+
+    } else if (currentScreen == 9) {
+        drawPackTear()
+
+    } else if (currentScreen == 10) {
+        drawDuplicate()
+
+    } else if (currentScreen == 11) {
+        drawTradeInfo()
+
+    } else if (currentScreen == 12) {
+        drawBangkokInfo()
+
+    } else if (currentScreen == 13) {
+        drawBattleSetup()
+
+    } else if (currentScreen == 14) {
+        drawFight()
+
+    } else if (currentScreen == 15) {
+        drawBattleResult()
+    }
+}
+
+// ---------- SELECTION SYSTEM ----------
+
+function moveSelection(direction: number) {
+    if (currentScreen == 0) {
+        cursor += direction
+
+        if (cursor < 0) {
+            cursor = menuNames.length - 1
+        }
+
+        if (cursor >= menuNames.length) {
+            cursor = 0
+        }
+
+    } else if (currentScreen == 1) {
+        selectedPack += direction
+
+        if (selectedPack < 0) {
+            selectedPack = packNames.length - 1
+        }
+
+        if (selectedPack >= packNames.length) {
+            selectedPack = 0
+        }
+
+    } else if (
+        currentScreen == 3 ||
+        currentScreen == 4
+    ) {
+        if (collectionIds.length == 0) return
+
+        collectionIndex += direction
+
+        if (collectionIndex < 0) {
+            collectionIndex = collectionIds.length - 1
+        }
+
+        if (collectionIndex >= collectionIds.length) {
+            collectionIndex = 0
+        }
+
+    } else if (currentScreen == 8) {
+        exchangeCursor += direction
+
+        if (exchangeCursor < 0) {
+            exchangeCursor = exchangeIds.length - 1
+        }
+
+        if (exchangeCursor >= exchangeIds.length) {
+            exchangeCursor = 0
+        }
+
+    } else if (currentScreen == 10) {
+        duplicateChoice = duplicateChoice == 0 ? 1 : 0
+
+    } else if (currentScreen == 13) {
+        if (battlePoolIds.length == 0) return
+
+        battleCursor += direction
+
+        if (battleCursor < 0) {
+            battleCursor = battlePoolIds.length - 1
+        }
+
+        if (battleCursor >= battlePoolIds.length) {
+            battleCursor = 0
+        }
+
+    } else {
+        return
+    }
+
+    clickSound()
+    redraw()
+}
+
+// ---------- CONTROLS ----------
+
+controller.up.onEvent(
+    ControllerButtonEvent.Pressed,
+    function () {
+        if (
+            currentScreen == 0 ||
+            currentScreen == 10
+        ) {
+            moveSelection(-1)
+        }
+    }
+)
+
+controller.down.onEvent(
+    ControllerButtonEvent.Pressed,
+    function () {
+        if (
+            currentScreen == 0 ||
+            currentScreen == 10
+        ) {
+            moveSelection(1)
+        }
+    }
+)
+
+controller.left.onEvent(
+    ControllerButtonEvent.Pressed,
+    function () {
+        if (
+            currentScreen == 1 ||
+            currentScreen == 3 ||
+            currentScreen == 4 ||
+            currentScreen == 8 ||
+            currentScreen == 13
+        ) {
+            moveSelection(-1)
+        }
+    }
+)
+
+controller.right.onEvent(
+    ControllerButtonEvent.Pressed,
+    function () {
+        if (
+            currentScreen == 1 ||
+            currentScreen == 3 ||
+            currentScreen == 4 ||
+            currentScreen == 8 ||
+            currentScreen == 13
+        ) {
+            moveSelection(1)
+        }
+    }
+)
+
+// ---------- A BUTTON ----------
+
+controller.A.onEvent(
+    ControllerButtonEvent.Pressed,
+    function () {
+        if (currentScreen == 0) {
+            clickSound()
+
+            if (cursor == 0) {
+                currentScreen = 1
+
+            } else if (cursor == 1) {
+                buildBattlePool()
+                currentScreen = 13
+
+            } else if (cursor == 2) {
+                buildCollection()
+                currentScreen = 3
+
+            } else if (cursor == 3) {
+                buildSellable()
+                currentScreen = 4
+
+            } else if (cursor == 4) {
+                claimFree()
+
+            } else if (cursor == 5) {
+                enterCode()
+
+            } else if (cursor == 6) {
+                currentScreen = 6
+
+            } else if (cursor == 7) {
+                soundOn = !soundOn
+                saveGame()
+                clickSound()
+
+            } else if (cursor == 8) {
+                currentScreen = 11
+
+            } else if (cursor == 9) {
+                currentScreen = 8
+            }
+
+        } else if (currentScreen == 1) {
+            openPack()
+
+        } else if (currentScreen == 9) {
+            finishPackTear()
+
+        } else if (currentScreen == 2) {
+            if (
+                packCards.length > 0 &&
+                duplicateFlags[revealIndex]
+            ) {
+                duplicateChoice = 0
+                currentScreen = 10
+                clickSound()
+
+            } else {
+                advanceReveal()
+            }
+
+        } else if (currentScreen == 10) {
+            confirmDuplicate()
+
+        } else if (currentScreen == 4) {
+            if (collectionIds.length > 0) {
+                currentScreen = 5
+                clickSound()
+            }
+
+        } else if (currentScreen == 5) {
+            confirmSell()
+
+        } else if (currentScreen == 8) {
+            buyExchange()
+
+        } else if (currentScreen == 13) {
+            if (battlePoolIds.length == 0) {
+                errorSound()
+
+            } else {
+                let id = battlePoolIds[battleCursor]
+                let idx = battleSelected.indexOf(id)
+
+                if (idx >= 0) {
+                    battleSelected.removeAt(idx)
+                    clickSound()
+
+                } else if (battleSelected.length < 3) {
+                    battleSelected.push(id)
+                    clickSound()
+
+                } else {
+                    errorSound()
+                    game.splash("MAX 3 CARDS!")
+                }
+            }
+
+        } else if (currentScreen == 14) {
+            playerAttack()
+
+        } else if (currentScreen == 15) {
+            currentScreen = 0
+        }
+
+        redraw()
+    }
+)
+
+// ---------- B BUTTON ----------
+
+controller.B.onEvent(
+    ControllerButtonEvent.Pressed,
+    function () {
+        if (
+            currentScreen == 7 ||
+            currentScreen == 12
+        ) {
+            currentScreen = 1
+
+        } else if (currentScreen == 5) {
+            currentScreen = 4
+
+        } else if (currentScreen == 10) {
+            currentScreen = 2
+
+        } else if (currentScreen == 9) {
+            finishPackTear()
+
+        } else if (currentScreen == 2) {
+            if (
+                packCards.length > 0 &&
+                duplicateFlags[revealIndex]
+            ) {
+                duplicateChoice = 0
+                currentScreen = 10
+
+            } else {
+                advanceReveal()
+            }
+
+        } else if (currentScreen == 15) {
+            currentScreen = 0
+
+        } else if (currentScreen == 14) {
+            switchSlot()
+
+        } else if (currentScreen == 13) {
+            if (battleSelected.length == 3) {
+                startBattle()
+                return
+
+            } else if (battleSelected.length == 0) {
+                currentScreen = 0
+
+            } else {
+                errorSound()
+                game.splash("PICK 3 CARDS!")
+            }
+
+        } else if (currentScreen != 0) {
+            currentScreen = 0
+        }
+
+        clickSound()
+        redraw()
+    }
+)
+
+// ---------- MENU BUTTON ----------
+
+controller.menu.onEvent(
+    ControllerButtonEvent.Pressed,
+    function () {
+        if (currentScreen == 1) {
+            if (selectedPack == coachPack) {
+                currentScreen = 7
+                clickSound()
+                redraw()
+
+            } else if (selectedPack == bangkokPack) {
+                currentScreen = 12
+                clickSound()
+                redraw()
+            }
+        }
+    }
+)
+
+// ---------- ANIMATION ----------
+
+game.onUpdateInterval(100, function () {
+    if (currentScreen == 9) {
+        packTearFrame += 1
+
+        if (packTearFrame >= 13) {
+            finishPackTear()
+
+        } else {
+            drawPackTear()
+        }
+
+    } else if (currentScreen == 2) {
+        revealFrame += 1
+        drawReveal()
+
+    } else if (currentScreen == 14) {
+        if (battleCpuWait > 0) {
+            battleCpuWait -= 1
+
+            if (battleCpuWait == 0 && !battleOver) {
+                cpuAttack()
+            }
+
+            drawFight()
+        }
+    }
+})
+
+// ---------- START GAME ----------
+
+loadGame()
+drawMenu()
